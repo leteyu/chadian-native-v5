@@ -343,8 +343,53 @@ public final class TaskLogic {
         if (t == null) return keys;
         if (t.id != null && !t.id.isEmpty()) keys.add(t.id);
         if (t.sourceId != null && !t.sourceId.isEmpty() && !keys.contains(t.sourceId)) keys.add(t.sourceId);
-        if (t.sourceUrl != null && !t.sourceUrl.isEmpty()) keys.add("url:" + t.sourceUrl);
+        if (t.sourceUrl != null && !t.sourceUrl.isEmpty()) keys.add("url:" + t.sourceUrl.trim());
+        String kind = t.sourceKind != null ? t.sourceKind : "";
+        String ck = t.courseKey != null ? t.courseKey : "";
+        String title = t.title != null ? t.title.trim().toLowerCase() : "";
+        keys.add("record:" + kind + ":" + ck + ":" + title + ":"
+                + (t.startAt != null ? t.startAt : "") + ":" + (t.dueAt != null ? t.dueAt : ""));
         return keys;
+    }
+
+    /** 学习通平台侧完成判定：章节 / 签到 / 讨论 / 通知不由平台状态直接置完成。 */
+    public static boolean isPlatformDone(String kind, String status) {
+        if (kind == null) return false;
+        if ("chapter".equals(kind) || "sign".equals(kind) || "topic".equals(kind) || "notice".equals(kind)) return false;
+        String s = status != null ? status.trim() : "";
+        if (s.isEmpty()) return false;
+        if ("exam".equals(kind)) return isExamDoneStatus(s);
+        return isWorkDoneStatus(s);
+    }
+
+    public static boolean isWorkDoneStatus(String status) {
+        String s = status != null ? status.trim() : "";
+        if (s.isEmpty()) return false;
+        if (s.contains("未交") || s.contains("未完成") || s.contains("未提交")
+                || s.contains("待提交") || s.contains("待完成")) return false;
+        for (String w : new String[]{"已完成", "待批阅", "已批阅", "已互评", "已提交", "已交", "未批阅",
+                "已通过", "已作答", "已参加", "已批改", "已打分", "已得分", "成绩已出", "查看成绩"}) {
+            if (s.contains(w)) return true;
+        }
+        return looksLikeScoreStatus(s);
+    }
+
+    public static boolean isExamDoneStatus(String status) {
+        String s = status != null ? status.trim() : "";
+        if (s.isEmpty()) return false;
+        for (String w : new String[]{"已完成", "已结束", "已交卷", "已参加", "待批阅", "已批阅", "已过期",
+                "已提交", "已批改", "已作答", "成绩已出", "查看成绩"}) {
+            if (s.contains(w)) return true;
+        }
+        return looksLikeScoreStatus(s);
+    }
+
+    public static boolean looksLikeScoreStatus(String status) {
+        String s = status != null ? status.trim() : "";
+        if (s.isEmpty()) return false;
+        if (s.matches("^\\d+(?:\\.\\d+)?$")) return true;
+        if (s.matches(".*\\d+(?:\\.\\d+)?\\s*分.*") && !s.contains("满分") && !s.contains("赋分") && !s.contains("分钟")) return true;
+        return s.matches(".*(?:得分|成绩|分数)\\s*[:：]?\\s*\\d+(?:\\.\\d+)?.*");
     }
 
     public static final class MergeResult {
@@ -364,16 +409,26 @@ public final class TaskLogic {
         Set<String> scanned = new HashSet<>(scannedCourseKeys != null ? scannedCourseKeys : Collections.emptyList());
 
         Map<String, TaskItem> oldById = new HashMap<>();
+        Map<String, TaskItem> oldByUrl = new HashMap<>();
+        Map<String, TaskItem> oldByKeyTitle = new HashMap<>();
         List<TaskItem> manuals = new ArrayList<>();
         List<TaskItem> oldCx = new ArrayList<>();
         for (TaskItem t : existing) {
             oldById.put(t.id, t);
-            if ("chaoxing".equals(t.source)) oldCx.add(t);
-            else manuals.add(t.copy());
+            String u = !t.webUrl.isEmpty() ? t.webUrl : t.sourceUrl;
+            if (u != null && !u.isEmpty() && !u.matches("(?i).*(examlist|exam-list|/work/list).*")) {
+                oldByUrl.put(u, t);
+            }
+            if ("chaoxing".equals(t.source)) {
+                oldByKeyTitle.put(t.sourceKind + "|" + t.courseKey + "|" + (t.title != null ? t.title.trim() : ""), t);
+                oldCx.add(t);
+            } else {
+                manuals.add(t.copy());
+            }
         }
 
         List<TaskItem> merged = new ArrayList<>(manuals);
-        Set<String> incomingIds = new HashSet<>();
+        Set<String> matchedOldIds = new HashSet<>();
         int added = 0;
 
         for (TaskItem inc : incoming) {
@@ -383,36 +438,46 @@ public final class TaskLogic {
                 if (ignored.contains(k)) { skip = true; break; }
             }
             if (skip) continue;
-            incomingIds.add(inc.id);
 
+            String incUrl = !inc.webUrl.isEmpty() ? inc.webUrl : inc.sourceUrl;
             TaskItem prev = oldById.get(inc.id);
+            if (prev == null && incUrl != null && !incUrl.isEmpty()) prev = oldByUrl.get(incUrl);
+            if (prev == null) prev = oldByKeyTitle.get(inc.sourceKind + "|" + inc.courseKey + "|" + (inc.title != null ? inc.title.trim() : ""));
+
             if (prev == null) {
                 merged.add(inc.copy());
                 added++;
             } else {
-                TaskItem next = inc.copy();
-                next.pinned = prev.pinned;
-                next.customSkinId = prev.customSkinId;
-                next.createdAt = (prev.createdAt != null && !prev.createdAt.isEmpty()) ? prev.createdAt : inc.createdAt;
+                matchedOldIds.add(prev.id);
                 if (prev.manualOverride) {
-                    next.manualOverride = true;
-                    next.done = prev.done;
-                    next.progress = prev.progress;
-                    if (prev.title != null && !prev.title.isEmpty()) next.title = prev.title;
-                    if (prev.dueAt != null && !prev.dueAt.isEmpty()) next.dueAt = prev.dueAt;
-                    if (prev.note != null && !prev.note.isEmpty()) next.note = prev.note;
-                } else if (inc.done) {
-                    next.done = true;
-                    next.progress = 100;
+                    TaskItem keep = prev.copy();
+                    String oldUrl = !keep.webUrl.isEmpty() ? keep.webUrl : keep.sourceUrl;
+                    if ((oldUrl == null || oldUrl.isEmpty()) && incUrl != null && !incUrl.isEmpty()) {
+                        keep.sourceUrl = incUrl;
+                        keep.webUrl = incUrl;
+                        keep.updatedAt = inc.updatedAt;
+                    }
+                    merged.add(keep);
+                } else {
+                    TaskItem next = inc.copy();
+                    next.id = prev.id;
+                    next.pinned = prev.pinned;
+                    next.customSkinId = prev.customSkinId;
+                    next.createdAt = (prev.createdAt != null && !prev.createdAt.isEmpty()) ? prev.createdAt : inc.createdAt;
+                    boolean platformDone = isPlatformDone(inc.sourceKind, inc.sourceStatus);
+                    next.done = inc.done || platformDone;
+                    next.progress = "chapter".equals(inc.sourceKind) ? inc.progress : (next.done ? 100 : 0);
+                    merged.add(next);
                 }
-                merged.add(next);
             }
         }
 
-        // Preserve previously synced Chaoxing tasks from courses not rescanned in this pass
+        // 保留本轮未重新扫描到的旧学习通任务（冷课休眠 / 部分失败时不误删）
         for (TaskItem old : oldCx) {
-            if (incomingIds.contains(old.id)) continue;
-            if (completeScan && old.courseKey != null && scanned.contains(old.courseKey) && !old.manualOverride) {
+            if (matchedOldIds.contains(old.id)) continue;
+            boolean isExam = "exam".equals(old.sourceKind) || "考试".equals(old.type);
+            if (completeScan && !isExam && old.courseKey != null && !old.courseKey.isEmpty()
+                    && !scanned.contains(old.courseKey) && !old.manualOverride) {
                 continue;
             }
             merged.add(old.copy());

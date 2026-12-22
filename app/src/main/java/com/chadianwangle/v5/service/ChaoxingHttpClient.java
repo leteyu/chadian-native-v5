@@ -28,10 +28,20 @@ public final class ChaoxingHttpClient {
     private static final long REQ_GAP_MS = 380L;
 
     public static final Pattern SECURITY_BLOCK_TEXT = Pattern.compile(
-            "9010|人机验证|安全验证|访问频率限制|请求过于频繁|请完成.{0,8}验证|请输入验证码|请输入图片中的验证码|滑动验证|拖动滑块|行为验证|操作异常"
+            "人机验证|安全验证|访问频率限制|请求过于频繁|请完成.{0,8}验证|请输入验证码|请输入图片中的验证码|滑动验证|拖动滑块|行为验证|操作异常"
+    );
+    /** 9010 只有在伴随“验证”字样时才视为安全拦截，避免把正常页面里的错误码误判。 */
+    public static final Pattern SECURITY_BLOCK_9010 = Pattern.compile(
+            "9010[\\s\\S]{0,80}(验证码|验证)|(验证码|验证)[\\s\\S]{0,80}9010"
     );
     public static final Pattern LOGIN_PAGE_TEXT = Pattern.compile(
-            "passport2\\.(?:chaoxing|xuexitong)\\.com/(?:m?login|login)|用户登录|请先登录|登录后查看|用户未登录|登录超时|扫码登录"
+            "passport2\\.(?:chaoxing|xuexitong)\\.com/(?:m?login|login)|用户登录|请先登录|请登录|登录后查看|用户未登录|未登录|登录超时|重新登录|扫码登录"
+    );
+    public static final Pattern SCRIPT_REDIRECT_TEXT = Pattern.compile(
+            "(?s)(location\\.href|location\\.replace|location\\.assign)\\s*[=(]\\s*[\"'][^\"']*(passport\\d?\\.(?:chaoxing|xuexitong)\\.com|/m?login)"
+    );
+    public static final Pattern META_REFRESH_TEXT = Pattern.compile(
+            "(?is)<meta[^>]+http-equiv\\s*=\\s*[\"']refresh[\"'][^>]*url\\s*=\\s*[^>]*(passport|/m?login)"
     );
 
     private long lastRequestAt = 0L;
@@ -135,6 +145,7 @@ public final class ChaoxingHttpClient {
                 ? ("https://" + urlStr.substring(7)) : urlStr;
         String currentMethod = (method != null && !method.isEmpty()) ? method : "GET";
         String currentBody = body != null ? body : "";
+        String currentReferer = referer != null ? referer : "";
 
         int statusCode = 0;
         String contentType = "";
@@ -155,8 +166,9 @@ public final class ChaoxingHttpClient {
             conn.setRequestProperty("User-Agent", USER_AGENT);
             conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
             conn.setRequestProperty("Accept", (accept != null && !accept.isEmpty()) ? accept : "*/*");
-            if (hop == 0 && referer != null && !referer.isEmpty()) {
-                conn.setRequestProperty("Referer", referer);
+            String hopReferer = hop == 0 ? referer : currentReferer;
+            if (hopReferer != null && !hopReferer.isEmpty()) {
+                conn.setRequestProperty("Referer", hopReferer);
             }
             if (hop == 0 && (ajax || "POST".equalsIgnoreCase(currentMethod))) {
                 conn.setRequestProperty("X-Requested-With", "XMLHttpRequest");
@@ -200,6 +212,7 @@ public final class ChaoxingHttpClient {
                 if (!isTrustedHost(new URL(nextStr).getHost())) {
                     throw new SecurityException("安全限制：已阻止重定向到非学习通域名");
                 }
+                currentReferer = currentUrl;
                 currentUrl = nextStr;
                 currentMethod = "GET";
                 currentBody = "";
@@ -234,7 +247,7 @@ public final class ChaoxingHttpClient {
         String text = binary ? "" : new String(responseBytes, StandardCharsets.UTF_8);
         if (!binary && !text.isEmpty()) {
             String plain = stripHtml(text);
-            if (SECURITY_BLOCK_TEXT.matcher(plain).find()) {
+            if (SECURITY_BLOCK_TEXT.matcher(plain).find() || SECURITY_BLOCK_9010.matcher(plain).find()) {
                 throw new SecurityBlockException("学习通要求完成安全验证，已暂停自动请求。", currentUrl, false);
             }
         }

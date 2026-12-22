@@ -1013,7 +1013,8 @@ public final class MainActivity extends Activity {
                         verifyRetryStep = 0;
                         mainHandler.removeCallbacks(verifyRetryRunner);
                         st.settings.lastSyncSummary = "已同步 " + res.tasks.size() + " 项（"
-                                + res.readCourses + "/" + res.courseCount + " 门课）";
+                                + res.readCourses + "/" + res.courseCount + " 门课"
+                                + (res.skippedCourses > 0 ? ("，" + res.skippedCourses + " 门休眠跳过") : "") + "）";
                         store.commit();
                         store.showToast(merged.newlyAddedCount > 0
                                 ? ("同步完成，新增 " + merged.newlyAddedCount + " 项学习任务")

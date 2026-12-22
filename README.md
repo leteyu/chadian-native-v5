@@ -1,24 +1,25 @@
-# 差点忘了 · Android 原生版（v5.0.0）
+# 差点忘了 · Android 原生版（v5.0.1）
 
 > 纯原生 Android 学习任务与考试提醒工具：卡片堆视图 + 全部票卡筛选 + 90 天学习统计 + 专注计时 + 本地定时提醒 + 学习通（超星）只读直连同步。
 > 应用界面 **不使用 WebView**，全部由原生 View + 120fps Choreographer 弹簧物理引擎绘制；仅在学习通登录 / 安全验证时使用应用内 WebView 展示官方页面。
 
 - 包名：`com.chadianwangle.v5`
-- 版本：`5.0.0`（versionCode `500`）
+- 版本：`5.0.1`（versionCode `501`）
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 语言：Java 11（零第三方依赖，仅使用 Android 平台 API）
-- 安装包：`dist/chadianwangle-v5.0.0-native-signed.apk`
+- 安装包：`dist/chadianwangle-v5.0.1-native-signed.apk`
+- 同步引擎逆向校正说明：`REVERSE_ENGINEERING_REPORT.md`
 
 ## 安装包信息
 
 | 项目 | 值 |
 | --- | --- |
-| 文件 | `dist/chadianwangle-v5.0.0-native-signed.apk` |
-| 大小 | 182,797 字节 |
+| 文件 | `dist/chadianwangle-v5.0.1-native-signed.apk` |
+| 大小 | 195,085 字节 |
 | 签名方案 | APK Signature Scheme v2 / v3（`apksigner verify` 通过） |
 | 签名证书 | `CN=ChaDianWangLe, OU=App, O=ChaDian, L=Beijing, ST=Beijing, C=CN`（RSA 2048） |
 | 证书 SHA-256 | `38466ed67510aabf5ef6fc07c16a3ac06a66bbd810e35501822aa49ba7c55945` |
-| APK SHA-256 | `02393e79c398bff507578f11708168315cbfb18b8855681f1ef55bd85fa4a9da` |
+| APK SHA-256 | `2ed0f1f779c2aa66c8875055a552278607e3cb9919395bceae5995d941e01aba` |
 
 > 仓库不包含签名密钥 `chadian-release.keystore`；如需重新打包并保持升级覆盖安装，请使用你自己的密钥并替换 `build-apk.ps1` 中的签名参数。
 
@@ -97,7 +98,8 @@ chadian-native-v5/
 │   │       └── UiKit.java                 # 视图与绘图工具
 │   └── res/                               # 图标（vector drawable）、主题、网络安全配置
 ├── dist/
-│   └── chadianwangle-v5.0.0-native-signed.apk
+│   ├── chadianwangle-v5.0.1-native-signed.apk   # 当前版本
+│   └── chadianwangle-v5.0.0-native-signed.apk   # 历史版本
 ├── build-apk.ps1                          # 无 Gradle 的一键打包脚本（aapt2 + javac + d8 + zipalign + apksigner）
 ├── CHANGELOG.md
 └── README.md
@@ -123,7 +125,7 @@ chadian-native-v5/
 powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
 ```
 
-脚本流程：`aapt2 compile` → `aapt2 link` → `javac --release 11` → `d8` → 写入 `classes.dex` → `zipalign` → `apksigner sign/verify`，产物输出到 `dist/chadianwangle-v5.0.0-native-signed.apk`。若密钥库不存在，脚本会自动生成一个（`CN=ChaDianWangLe`）。
+脚本流程：`aapt2 compile` → `aapt2 link` → `javac --release 11` → `d8` → 写入 `classes.dex` → `zipalign` → `apksigner sign/verify`，产物输出到 `dist/chadianwangle-v5.0.1-native-signed.apk`。若密钥库不存在，脚本会自动生成一个（`CN=ChaDianWangLe`）。
 
 ## 免责声明
 

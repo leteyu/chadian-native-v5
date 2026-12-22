@@ -292,7 +292,8 @@ public final class ChaoxingWebOverlay extends LinearLayout {
         webView.evaluateJavascript(js, raw -> {
             if (!open || autoClosed) return;
             String text = decodeJsString(raw);
-            boolean stillBlocked = text.contains("9010") || text.contains("滑块")
+            boolean stillBlocked = (text.contains("9010") && (text.contains("验证") || text.contains("验证码")))
+                    || text.contains("滑块")
                     || text.contains("安全验证") || text.contains("人机验证")
                     || text.contains("拖动下方滑块") || text.contains("点击完成验证")
                     || text.contains("访问频率") || text.contains("操作频繁");

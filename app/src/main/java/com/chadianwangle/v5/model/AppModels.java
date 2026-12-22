@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class AppModels {
-    public static final String APP_VERSION = "5.0.0";
+    public static final String APP_VERSION = "5.0.1";
     public static final String PRIVACY_VERSION = "2026-04-01";
     public static final String[] TASK_TYPES = {"作业", "考试", "章节学习", "练习", "讨论", "签到", "通知", "其他"};
     public static final int[] LEAD_OPTIONS = {15, 30, 60, 120, 180, 1440};
@@ -164,17 +164,34 @@ public final class AppModels {
     }
 
     public static final class RestRecord {
+        // 兼容 v5.0.0 旧字段
         public long lastAt = 0;
         public int emptyStreak = 0;
         public boolean cold = false;
         public boolean act = false;
         public long latestDueSec = 0;
+        // 对齐 v4 引擎的冷课休眠状态机
+        public int streak = 0;       // 连续空扫描次数
+        public long since = 0;       // 首次空扫描时间（秒）
+        public boolean resting = false;
+        public long newest = 0;      // 该课最近一次任务时间（秒）
+        public long warm = 0;        // 最近一次“温热”时间（秒）
+
+        public RestRecord copy() {
+            RestRecord r = new RestRecord();
+            r.lastAt = lastAt; r.emptyStreak = emptyStreak; r.cold = cold; r.act = act;
+            r.latestDueSec = latestDueSec; r.streak = streak; r.since = since;
+            r.resting = resting; r.newest = newest; r.warm = warm;
+            return r;
+        }
 
         public JSONObject toJson() {
             JSONObject o = new JSONObject();
             try {
                 o.put("lastAt", lastAt); o.put("emptyStreak", emptyStreak);
                 o.put("cold", cold); o.put("act", act); o.put("latestDueSec", latestDueSec);
+                o.put("streak", streak); o.put("since", since); o.put("resting", resting);
+                o.put("newest", newest); o.put("warm", warm);
             } catch (Exception ignored) {}
             return o;
         }
@@ -187,6 +204,11 @@ public final class AppModels {
             r.cold = o.optBoolean("cold", false);
             r.act = o.optBoolean("act", false);
             r.latestDueSec = o.optLong("latestDueSec", 0);
+            r.streak = o.optInt("streak", 0);
+            r.since = o.optLong("since", 0);
+            r.resting = o.optBoolean("resting", false);
+            r.newest = o.optLong("newest", 0);
+            r.warm = o.optLong("warm", 0);
             return r;
         }
     }
