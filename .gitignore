@@ -1,0 +1,20 @@
+# 构建中间产物
+build_apk/
+build/
+.gradle/
+*.class
+*.dex
+
+# 本地签名密钥（不入库）
+*.keystore
+*.jks
+
+# 签名 v4 附属文件
+*.idsig
+
+# 本地环境与 IDE
+local.properties
+.gradle/
+.idea/
+*.iml
+.DS_Store
